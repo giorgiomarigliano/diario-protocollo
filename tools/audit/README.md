@@ -78,6 +78,13 @@ privato dei backup, gli stessi che usa `audit.py`.
 nuovo, la domanda da farsi non e' solo come correggere il dato, ma **quale invariante lo avrebbe
 preso** — e se non c'e', si aggiunge qui.
 
+**⚠️ Non va messo nella CI di GitHub.** Il workflow gira su **dati finti** (`tests/fixtures`, generati da
+`make_fixture.py`) perche' i dati veri non entrano nel repo pubblico: quei dati sono casuali, quindi le
+invarianti li' falliscono per costruzione (provato il 02/12: 4 violazioni su 9, tutte legittime).
+La rete automatica sui dati veri e' un'altra: **il controllo serale delle 21:38** esegue le stesse nove
+verifiche in SQL ogni giorno (punto 9 del suo prompt, aggiunto il 02/12/2026) e avvisa su Telegram se
+qualcosa non torna. Questo script e' la versione da riga di comando, per il controllo prima di pubblicare.
+
 **Quando lanciarlo:** prima di ogni pubblicazione insieme agli altri test, e dopo ogni correzione di
 dati fatta a mano via SQL. Una violazione non si risolve allentando il controllo: si corregge il dato
 e si verifica **quanti altri dati sono stati scritti con la stessa regola sbagliata** — e' proprio il
