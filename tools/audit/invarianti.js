@@ -184,7 +184,11 @@ function controlla(v1, v2) {
              : ok('I8', 'Giorno con motra_log ↔ seduta in archivio', `${conLog.size} giorni dal ${CICLO_START}`);
   })();
 
-  /* I9 — history_sentinels[data] coincide con i campi sl_* del giorno corrispondente. */
+  /* I9 — history_sentinels[data] coincide con i campi sl_* del giorno corrispondente.
+     PERIMETRO: solo le date che hanno un p2_day_N, cioe' dal 20/07/2026 in poi. Prima di quella data
+     i giorni stanno in day_N dell'archivio (warm-up) e non in p2_day_N: confrontarli darebbe 237
+     divergenze inesistenti (verificato il 02/12/2026). Non "aggiustare" questo controllo estendendolo
+     al warm-up: il confronto li' non ha senso perche' le due fonti non si corrispondono. */
   (() => {
     const iso = n => { const d = new Date(CICLO_START + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
     const hs = v1.history_sentinels || {};
