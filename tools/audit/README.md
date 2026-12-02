@@ -1,5 +1,11 @@
 # Audit automatico di v2.html
 
+> **Due controlli diversi, non confonderli.** `audit.py` controlla **come l'app rende i dati**
+> (crawl, testi anomali, overflow, campi letti e mai trovati). `invarianti.js` controlla **i dati
+> stessi**, cioe' se rispettano le regole con cui dovrebbero essere stati scritti. Il secondo e'
+> nato il 02/12/2026 perche' il primo non poteva accorgersi di un archivio sbagliato: se il dato e'
+> coerente con se stesso, la pagina lo disegna senza un errore. Vedi `## Invarianti dei dati` in fondo.
+
 Un comando, esito pass/fail (exit 0 = OK, 1 = fallito):
 
     python3 tools/audit/audit.py --backup-dir ../diario-protocollo-backups   # completo (~3 min per viewport)
@@ -43,3 +49,36 @@ A ogni push su `main` il workflow `.github/workflows/test.yml` esegue test stati
 - `--today` ferma l'orologio del browser: il test non dipende dal giorno in cui gira. Dopo aver rigenerato i dati finti: aggiornare `--today` nel workflow e `baseline.fake.json` (`--update-baseline` con gli stessi parametri).
 - L'audit sui dati reali (`--backup-dir`) resta il controllo da fare in locale prima di pubblicare: i dati finti non coprono i casi particolari dei dati veri.
 - `clin_data` (storico esami, dal 13/11/2026 nei dati e non piu' nel codice): nei dati finti l'impalcatura resta vera (nomi degli esami, unita', range, date, esito), mentre valori, nome del laboratorio, etichette dei pannelli e note sono sostituiti. Se lo snapshot locale e' anteriore al 13/11, `clin_data` manca e la Clinica appare vuota con l'avviso: rigenerare lo snapshot da un backup piu' recente.
+
+---
+
+## Invarianti dei dati (`invarianti.js`)
+
+    node tools/audit/invarianti.js                          # ultimo snapshot nel repo dei backup
+    node tools/audit/invarianti.js --backup-dir <percorso>
+    node tools/audit/invarianti.js --v1 <file> --v2 <file>  # due snapshot indicati a mano
+
+Exit 0 se tutte le invarianti reggono, 1 se almeno una e' violata, 2 in caso di errore di lettura.
+**Legge soltanto**, non scrive mai, e non ha bisogno di credenziali: lavora sugli snapshot del repo
+privato dei backup, gli stessi che usa `audit.py`.
+
+| | Invariante | Difetto che intercetta |
+|---|---|---|
+| I1 | `muscle_volume_summary` = Σ(kg × reps) per tag, **volume pieno a ciascun tag** | Regola del volume corretta in KB il 17/11/2026 ma dati vecchi mai ricalcolati (trovato il 02/12, 448.203 kg mancanti) |
+| I2 | Un esercizio ha sempre **lo stesso** tag muscolare in tutto l'archivio | Tag troncati (`shoulders` invece di `shoulders, traps`) in 48 sedute |
+| I3 | Nessun esercizio senza tag | Volume che non entra nel riepilogo senza che nulla lo segnali |
+| I4 | Tag solo fra gli 11 muscoli noti | Refuso che crea un bucket fantasma |
+| I5 | Una sola seduta per data, array ordinato | Seduta doppia che sdoppia i volumi |
+| I6 | `motra_log` e' un oggetto JSON con `exercises` e `title` | Scritto come testo il 21–22/11: card esercizi vuota, nessun errore visibile |
+| I7 | Ogni `sl_*_kg` ha anche `_reps` e `_sets` | Errore ricorrente negli import (01/08 e altri) |
+| I8 | Giorno con `motra_log` ↔ seduta in `history_sessions` | `history_sessions` dimenticato dopo l'import (24/07, 25/07, 01/08) |
+| I9 | `history_sentinels[data]` coincide con i campi `sl_*` del giorno | Le due copie che divergono in silenzio |
+
+**Ogni riga di questa tabella e' un difetto gia' successo almeno una volta.** Quando ne capita uno
+nuovo, la domanda da farsi non e' solo come correggere il dato, ma **quale invariante lo avrebbe
+preso** — e se non c'e', si aggiunge qui.
+
+**Quando lanciarlo:** prima di ogni pubblicazione insieme agli altri test, e dopo ogni correzione di
+dati fatta a mano via SQL. Una violazione non si risolve allentando il controllo: si corregge il dato
+e si verifica **quanti altri dati sono stati scritti con la stessa regola sbagliata** — e' proprio il
+passaggio che il 17/11 non e' stato fatto.
