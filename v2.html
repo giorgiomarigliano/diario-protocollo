@@ -13143,8 +13143,14 @@ function motraVolEx(ex) {
    pull, rope pushdown, cable bar curl) non si raddoppiano. Quali esercizi stiano
    sul doppio stack resta un'inferenza aritmetica: il pannello la dichiara. */
 const MOTRA_DOPPI = ['cable fly', 'cable upright rear delt fly'];
+/* Esercizi con "dumbbell" nel nome che usano UN manubrio solo: Motra conta il
+   carico una volta sola, quindi raddoppiarli sfalsa il controllo. Verificato sul
+   log del 9/12/2026 (goblet squat 22 kg x 10 x 4): con il raddoppio lo scarto
+   era +845 kg, senza e' -35 kg, dentro la tolleranza. */
+const MOTRA_SINGOLI = ['goblet'];
 function motraRaddoppia(name) {
   const n = String(name || '').toLowerCase();
+  if (MOTRA_SINGOLI.some(function (k) { return n.includes(k); })) return false;
   if (n.includes('dumbbell') || n.includes('manubri')) return true;
   if (/single[- ]arm/.test(n) || n.includes('monolaterale')) return true;
   return MOTRA_DOPPI.some(function (k) { return n.includes(k); });

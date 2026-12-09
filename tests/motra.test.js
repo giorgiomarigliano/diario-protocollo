@@ -56,7 +56,7 @@ const ctx = {
   isoLocal: (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'),
 };
 vm.createContext(ctx);
-[cst('MOTRA_SENTINEL_MAP'), cst('MOTRA_MESI'), cst('MOTRA_DOPPI'),
+[cst('MOTRA_SENTINEL_MAP'), cst('MOTRA_MESI'), cst('MOTRA_DOPPI'), cst('MOTRA_SINGOLI'),
  fn('mtT'), fn('parseMotraText'), fn('motraParseDate'), fn('motraVolume'), fn('motraDurata'), fn('motraKcal'),
  fn('motraSentinels'), fn('motraVolEx'), fn('motraRaddoppia'), fn('motraCoerenza'), fn('motraMuscleMap'), fn('motraPlan'),
 ].forEach((code) => vm.runInContext(code, ctx));
@@ -131,6 +131,8 @@ eq(d.exercises.map((e) => ctx.motraRaddoppia(e.name)), [false, true, true, false
 ok(ctx.motraRaddoppia('Cable Single-Arm Front Raise'), 'Single-Arm raddoppia');
 ok(!ctx.motraRaddoppia('Cable Bar Curl'), 'sbarra su stack singolo non raddoppia');
 ok(!ctx.motraRaddoppia('Straight Arm Pull Down'), '"Arm" nel nome non basta a raddoppiare');
+ok(!ctx.motraRaddoppia('Dumbbell Goblet Squat'), 'il goblet usa un manubrio solo: non raddoppia');
+ok(ctx.motraRaddoppia('Dumbbell Bicep Curl'), 'gli altri manubri continuano a raddoppiare');
 const c = ctx.motraCoerenza(d);
 eq([c.dichiarato, c.somma, c.scarto, c.ok], [5800, 6300, 500, false], 'controllo fuori tolleranza se i conti non tornano');
 eq(ctx.motraCoerenza(Object.assign({}, d, { volume: '6,3K kg' })).ok, true, 'controllo a posto col totale giusto');
