@@ -25,6 +25,7 @@
 //   7. getWorkout2 durante BKK (bkk_riposo, 07/08/2026)
 //   8. getWorkoutVolume2 — fallback su motra_log (09-10/08/2026)
 //   9. Formattazione date foto — fotoFormatDate/Short (07/08/2026)
+//  10. Chip del tipo allenamento in trasferta — woChips (15/12/2026)
 //
 // R1 (13/08/2026): il blocco 2 era rotto dal 28/07 (migrazione di
 // getSessionsAll a resolveDay() in D4) — il test non era mai stato
@@ -45,7 +46,7 @@ let passed = 0, failed = 0;
 // Guardia (30/09/2026): la suite era rotta in silenzio (R1 il 28/07, di nuovo dopo la migrazione HRV del 21/09: "hrvMeanN is not defined"
 // in getSessionsAll) e girava solo il primo blocco. Ora si contano i blocchi eseguiti e un crash e' un fallimento esplicito.
 let blocksRun = 0;
-const EXPECTED_BLOCKS = 9;   // aggiornare quando si aggiunge un blocco
+const EXPECTED_BLOCKS = 10;  // aggiornare quando si aggiunge un blocco
 process.on('uncaughtException', (e) => {
   console.log(`\n  ❌ ERRORE NON GESTITO nel blocco ${blocksRun}: ${e && e.message}`);
   console.log(`Risultato: ${passed} passati, ${failed + 1} falliti -- SUITE INTERROTTA: i blocchi dopo il ${blocksRun} NON sono stati eseguiti`);
@@ -378,6 +379,41 @@ blocksRun++; console.log('\n═══ 9. Formattazione date foto — fotoFormatD
   assertEqual(ctx.fotoFormatDate('2026-01-18'), '18 gennaio 2026', "fotoFormatDate('2026-01-18') = '18 gennaio 2026'");
   assertEqual(ctx.fotoFormatDateShort('2026-08-07'), '7 ago', "fotoFormatDateShort('2026-08-07') = '7 ago'");
   assertEqual(ctx.fotoFormatDateShort('2026-12-25'), '25 dic', "fotoFormatDateShort('2026-12-25') = '25 dic'");
+}
+
+blocksRun++; console.log('\n═══ 10. Chip del tipo allenamento in trasferta — woChips (15/12/2026) ═══');
+{
+  // woChips vive solo in v2.html (la card di Oggi della nuova app), non in index.html:
+  // questo blocco legge quel file invece di `source`.
+  const sourceV2 = fs.readFileSync(path.join(__dirname, '..', 'v2.html'), 'utf-8');
+  const ctx = { console, LANG: 'it', selDate: '2026-12-10' };
+  vm.createContext(ctx);
+  vm.runInContext(`
+    ${extractConst(sourceV2, 'WO_TYPES')}
+    ${extractFunction(sourceV2, 'woChips')}
+  `, ctx);
+  const azione = (html, chip) => {
+    const m = [...html.matchAll(/onclick="([^"]+)"[^>]*>([^<]+)</g)].find(x => x[2] === chip);
+    return m ? m[1] : null;
+  };
+
+  // Fuori trasferta: invariato. Il giovedi' ha gia' Riposo come predefinito, quindi toccarlo
+  // toglie l'override e il giorno resta Riposo: corretto.
+  assertEqual(azione(ctx.woChips({}, 'Riposo', 'Riposo', false), 'Riposo'),
+    "patch(selDate,'wo_override','')", "fuori trasferta, Riposo = predefinito -> toglie l'override");
+  assertEqual(azione(ctx.woChips({}, 'Riposo', 'Riposo', false), 'Push'),
+    "patch(selDate,'wo_override','Push')", "fuori trasferta, altro tipo -> wo_override");
+
+  // In trasferta il predefinito e' "Allenamento BKK" e il riposo passa da bkk_riposo.
+  assertEqual(azione(ctx.woChips({}, 'Allenamento BKK', 'Allenamento BKK', true), 'Riposo'),
+    "patch(selDate,'bkk_riposo','1')", "in trasferta, Riposo -> scrive bkk_riposo");
+  assertEqual(azione(ctx.woChips({ bkk_riposo: '1' }, 'Allenamento BKK', 'Riposo', true), 'Riposo'),
+    "patch(selDate,'bkk_riposo','')", "in trasferta e gia' a riposo, Riposo -> lo toglie");
+  assertEqual(azione(ctx.woChips({ bkk_riposo: '1' }, 'Allenamento BKK', 'Riposo', true), 'Push'),
+    "patchMany(selDate,{bkk_riposo:'',wo_override:'Push'})", "in trasferta, altro tipo -> azzera bkk_riposo");
+
+  const h = ctx.woChips({ bkk_riposo: '1' }, 'Allenamento BKK', 'Riposo', true);
+  assertEqual(/class="wo-chip ovr"[^>]*>Riposo</.test(h), true, "in trasferta a riposo, il chip Riposo e' evidenziato");
 }
 
 console.log(`\n═══════════════════════════════════`);

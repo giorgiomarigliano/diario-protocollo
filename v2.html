@@ -2217,6 +2217,14 @@ function patch(dateISO, field, value) {
   render();
 }
 
+/* Piu' campi dello stesso giorno in un colpo solo, con un render alla fine: serve dove due campi
+   devono cambiare insieme o il giorno resta incoerente (chip del tipo allenamento in trasferta,
+   che azzera bkk_riposo mentre imposta wo_override). */
+function patchMany(dateISO, fields) {
+  Object.keys(fields || {}).forEach(f => patchSilent(dateISO, f, fields[f]));
+  render();
+}
+
 let saveTimer = null;
 function queueSave() {
   clearTimeout(saveTimer);
@@ -2353,14 +2361,28 @@ const MIRROR_INDEX = [
 
 /* 16/10/2026: tipi di allenamento selezionabili (override del giorno). Upper A = ex Upper Sab, Upper B = ex Upper Dom; Total Body = 1 esercizio per gruppo muscolare. */
 const WO_TYPES = ['Riposo', 'Push', 'Pull', 'Legs', 'Upper A', 'Upper B', 'Total Body'];
-/* Chip di scelta del tipo allenamento. Toccare il tipo predefinito del giorno toglie l'override (wo_override = ''). */
-function woChips(day, defaultType, curType) {
+/* Chip di scelta del tipo allenamento. Toccare il tipo predefinito del giorno toglie l'override (wo_override = '').
+
+   IN TRASFERTA (isBkkDate) il riposo NON passa da wo_override ma dal campo bkk_riposo, che e' quello
+   che woBase e woBkkWeekPlan leggono per l'aderenza. Difetto trovato il 10/12/2026: il comando per
+   scriverlo esisteva solo in index.html (V1) e in v2 bkk_riposo era letto ma mai scritto; in piu'
+   defaultType veniva calcolato dal solo giorno della settimana, quindi il lunedi' e il giovedi' --
+   riposo nello split -- toccare "Riposo" scriveva wo_override = '' e il giorno non cambiava.
+   Qui il chip Riposo diventa un interruttore su bkk_riposo e gli altri tipi lo azzerano. */
+function woChips(day, defaultType, curType, bkk) {
   const ov = !!(day && day.wo_override), it = LANG === 'it';
+  const bkkRest = !!(bkk && day && day.bkk_riposo === '1');
   const chips = WO_TYPES.map(o => {
     const on = o === curType;
-    return '<button type="button" class="wo-chip' + (on ? (ov ? ' ovr' : ' on') : '') + '" onclick="patch(selDate,\'wo_override\',\'' + (o === defaultType ? '' : o) + '\')">' + o + '</button>';
+    let act;
+    if (bkk && o === 'Riposo') act = 'patch(selDate,\'bkk_riposo\',\'' + (bkkRest ? '' : '1') + '\')';
+    else if (bkk) act = 'patchMany(selDate,{bkk_riposo:\'\',wo_override:\'' + (o === defaultType ? '' : o) + '\'})';
+    else act = 'patch(selDate,\'wo_override\',\'' + (o === defaultType ? '' : o) + '\')';
+    return '<button type="button" class="wo-chip' + (on ? ((ov || bkkRest) ? ' ovr' : ' on') : '') + '" onclick="' + act + '">' + o + '</button>';
   }).join('');
-  const hint = ov ? '<span class="wo-chip-hint">' + (it ? 'Predefinito: ' : 'Default: ') + defaultType + (it ? ' \u00b7 toccalo per ripristinare' : ' \u00b7 tap to restore') + '</span>' : '';
+  const hint = (ov || bkkRest) ? '<span class="wo-chip-hint">' + (it ? 'Predefinito: ' : 'Default: ') + defaultType
+    + (bkkRest ? (it ? ' \u00b7 tocca Riposo per togliere' : ' \u00b7 tap Rest to clear')
+               : (it ? ' \u00b7 toccalo per ripristinare' : ' \u00b7 tap to restore')) + '</span>' : '';
   return '<div class="wo-chips">' + chips + hint + '</div>';
 }
 
@@ -10605,9 +10627,11 @@ function renderOggiFull() {
   const slots = getInjectionSlotsUI(dayIdx);
   const weekN = Math.floor(dayIdx / 7) + 1;
   const isOverridden = !!day.wo_override;
-  const dowLbl = new Date(selDate + 'T00:00:00').getDay();
-  const mapLbl = { 0: 'Upper B', 1: 'Riposo', 2: 'Push', 3: 'Pull', 4: 'Riposo', 5: 'Legs', 6: 'Upper A' };
-  const defaultType = mapLbl[dowLbl] || 'Riposo';
+  /* 15/12/2026: il predefinito viene da woBase, non dal solo giorno della settimana, cosi' in
+     trasferta dice "Allenamento BKK" come getWorkout2 invece di "Riposo" (vedi woChips). */
+  const woBaseDay = woBase(dayIdx);
+  const defaultType = woBaseDay.type;
+  const isBkkDay = !!woBaseDay.bkk;
   const overrideOpts = WO_TYPES;
   const dayMetaTxt = `${cycleDayLabel(dayIdx)} · ${weekTag(weekN - 1)} · ${wo.type}`;
 
@@ -10946,7 +10970,7 @@ function renderOggiFull() {
             ? `<span style="padding:5px 10px;border-radius:var(--r-sm);background:var(--accent-soft);color:var(--accent);font-size:var(--fs-xs);font-weight:600;">${LANG === 'it' ? 'Log Motra importato' : 'Motra log imported'}</span>`
             : `<button type="button" onclick="motraOpen()" style="border:none;min-height:34px;padding:0 12px;border-radius:var(--r-sm);background:var(--accent-soft);color:var(--accent-ink);font:inherit;font-size:var(--fs-xs);font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;"><svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M7 1.5v8M3.6 6.3L7 9.7l3.4-3.4M1.8 12h10.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>${LANG === 'it' ? 'Importa da Motra' : 'Import from Motra'}</button>`}
         </div>
-        ${woChips(day, defaultType, wo.type)}
+        ${woChips(day, defaultType, wo.type, isBkkDay)}
         ${rest ? `<div style="font-size:var(--fs-sm);color:var(--ink2);">${L.restDay}</div>` : `
         <div style="display:flex;gap:7px;">
           ${WO_FIELDS_M.map(([label, key]) => `
@@ -11290,7 +11314,7 @@ function renderOggiFull() {
           ? `<span style="padding:4px 9px;border-radius:var(--r-sm);background:var(--accent-soft);color:var(--accent);font-size:var(--fs-2xs);font-weight:600;">${LANG === 'it' ? 'Log Motra importato' : 'Motra log imported'}</span>`
           : `<button type="button" onclick="motraOpen()" style="border:none;padding:6px 11px;border-radius:var(--r-sm);background:var(--accent-soft);color:var(--accent-ink);font:inherit;font-size:var(--fs-2xs);font-weight:600;cursor:pointer;">${LANG === 'it' ? 'Importa da Motra…' : 'Import from Motra…'}</button>`}
       </div>
-      ${woChips(day, defaultType, wo.type)}
+      ${woChips(day, defaultType, wo.type, isBkkDay)}
       ${rest ? `<div style="font-size:var(--fs-sm);color:var(--ink2);">${L.restDay}</div>` : `
       <div style="flex:0 0 auto;display:flex;gap:7px;">
         ${WO_FIELDS.map(([label, key]) => `
@@ -11367,9 +11391,11 @@ function renderOggiSections() {
   const weekN = Math.floor(dayIdx / 7) + 1;
   const isOverridden = !!day.wo_override;
 
-  const dowLbl = new Date(selDate + 'T00:00:00').getDay();
-  const mapLbl = { 0: 'Upper B', 1: 'Riposo', 2: 'Push', 3: 'Pull', 4: 'Riposo', 5: 'Legs', 6: 'Upper A' };
-  const defaultType = mapLbl[dowLbl] || 'Riposo';
+  /* 15/12/2026: il predefinito viene da woBase, non dal solo giorno della settimana, cosi' in
+     trasferta dice "Allenamento BKK" come getWorkout2 invece di "Riposo" (vedi woChips). */
+  const woBaseDay = woBase(dayIdx);
+  const defaultType = woBaseDay.type;
+  const isBkkDay = !!woBaseDay.bkk;
   const overrideOpts = WO_TYPES;
 
   const sonnoTot = parseSonnoHours(day.ore_sonno);
@@ -11387,7 +11413,7 @@ function renderOggiSections() {
         <span class="day-badge ${isOverridden ? 'overridden' : ''}">${wo.type.toUpperCase()}</span>
       </div>
     </div>
-    ${woChips(day, defaultType, wo.type)}`;
+    ${woChips(day, defaultType, wo.type, isBkkDay)}`;
 
   const biometria = `
     <div class="section">
